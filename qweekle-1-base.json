@@ -16,6 +16,42 @@
         "WEB"
       ]
     },
+    "tag": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "tagId": "301",
+        "name": "[Qweekle] Memorisation purchase",
+        "type": "html",
+        "priority": {
+          "type": "INTEGER",
+          "value": "-100"
+        },
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "html",
+            "value": "<script>\n// Qweekle : memorise le transaction_id du purchase, par famille de consentement, pour ne pas le renvoyer\n// (rechargement, retour arriere). Chaque famille n'est memorisee que si ses balises d'achat ont pu partir :\n// - analytics (GA4) : analytics_storage accorde ;\n// - publicite (Google Ads, Meta, TikTok) : ad_storage et ad_user_data accordes.\n(function () {\n  try {\n    var id = {{Qweekle - DLV - ecommerce.transaction_id}};\n    if (!id) return;\n    var remember = function (key) {\n      var ids = JSON.parse(window.localStorage.getItem(key) || '[]');\n      if (ids.indexOf(String(id)) !== -1) return;\n      ids.push(String(id));\n      if (ids.length > 50) ids = ids.slice(-50);\n      window.localStorage.setItem(key, JSON.stringify(ids));\n    };\n    if ({{Qweekle - CONSENT - analytics_storage}} === true) remember('qweekle_purchase_ids_analytics');\n    if ({{Qweekle - CONSENT - ad_storage}} === true && {{Qweekle - CONSENT - ad_user_data}} === true) remember('qweekle_purchase_ids_ads');\n  } catch (e) {}\n})();\n</script>"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "supportDocumentWrite",
+            "value": "false"
+          }
+        ],
+        "firingTriggerId": [
+          "110"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_NEEDED"
+        },
+        "parentFolderId": "500"
+      }
+    ],
     "trigger": [
       {
         "accountId": "0",
@@ -405,6 +441,132 @@
                 "type": "TEMPLATE",
                 "key": "arg0",
                 "value": "{{Qweekle - CONSENT - ad_user_data}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "triggerId": "119",
+        "name": "Qweekle - CE - purchase analytics deja envoye",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "purchase"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Qweekle - CJS - Purchase analytics deja envoye}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "triggerId": "121",
+        "name": "Qweekle - CE - purchase publicite deja envoye",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "purchase"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Qweekle - CJS - Purchase publicite deja envoye}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "triggerId": "120",
+        "name": "Qweekle - CE - page_view SPA",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "page_view"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Qweekle - CJS - Navigation SPA}}"
               },
               {
                 "type": "TEMPLATE",
@@ -835,6 +997,52 @@
         ],
         "parentFolderId": "500",
         "formatValue": {}
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "304",
+        "name": "Qweekle - CJS - Purchase analytics deja envoye",
+        "type": "jsm",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "javascript",
+            "value": "function() {\n  try {\n    var id = {{Qweekle - DLV - ecommerce.transaction_id}};\n    if (!id) return false;\n    var ids = JSON.parse(window.localStorage.getItem('qweekle_purchase_ids_analytics') || '[]');\n    return ids.indexOf(String(id)) !== -1;\n  } catch (e) {\n    return false;\n  }\n}"
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "306",
+        "name": "Qweekle - CJS - Purchase publicite deja envoye",
+        "type": "jsm",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "javascript",
+            "value": "function() {\n  try {\n    var id = {{Qweekle - DLV - ecommerce.transaction_id}};\n    if (!id) return false;\n    var ids = JSON.parse(window.localStorage.getItem('qweekle_purchase_ids_ads') || '[]');\n    return ids.indexOf(String(id)) !== -1;\n  } catch (e) {\n    return false;\n  }\n}"
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "305",
+        "name": "Qweekle - CJS - Navigation SPA",
+        "type": "jsm",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "javascript",
+            "value": "function() {\n  // Qweekle : vrai a partir du 2e page_view du chargement (navigation interne de la boutique SPA).\n  // Le premier page_view est deja couvert par le PageView des balises de base Meta et TikTok.\n  var dl = window.dataLayer || [];\n  var count = 0;\n  for (var i = 0; i < dl.length; i++) {\n    if (dl[i] && dl[i].event === 'page_view') count++;\n  }\n  return count > 1;\n}"
+          }
+        ],
+        "formatValue": {},
+        "parentFolderId": "500"
       }
     ],
     "builtInVariable": [
