@@ -3,7 +3,7 @@
 > **Audience** : agences marketing et intégrateurs techniques
 > Document complémentaire à [README.md](README.md)
 >
-> **Version** : 1.1 — 18/09/2026
+> **Version** : 1.3 — 09/12/2026
 
 Ce document décrit l'ensemble des événements poussés par la plateforme Qweekle dans le `dataLayer`, leur structure de données et les valeurs attendues.
 
@@ -45,7 +45,7 @@ window.dataLayer.push({
 |---|---|---|
 | `page_view` | Navigation | Chaque navigation réelle (SPA) |
 | `view_item_list` | Ecommerce | Affichage d'une liste / carrousel de produits |
-| `view_item` | Ecommerce | Affichage d'une fiche produit |
+| `view_item` | Ecommerce | Affichage d'une fiche produit (en navigation interne uniquement pour l'instant, voir [section 8](#view_item--affichage-dune-fiche-produit)) |
 | `add_to_cart` | Ecommerce | Ajout au panier (tous les produits de l'action) |
 | `remove_from_cart` | Ecommerce | Retrait du panier |
 | `view_cart` | Ecommerce | Affichage du panier |
@@ -242,7 +242,11 @@ Poussé à chaque navigation réelle (changement de route SPA), avec le contexte
 | `page_type` | Type de page — enum fermé : `home`, `list`, `product`, `account`, `auth`, `checkout`, `confirmation` |
 | `page_title` / `page_path` | Titre et chemin de la page |
 
-> **Note module GA4** : les modules Qweekle n'exploitent pas cet événement — les pages vues GA4 sont mesurées nativement par la balise Google (All Pages + mesure améliorée SPA). `page_view` reste disponible dans le dataLayer pour les usages avancés (segmentation par `page_type`, autres plateformes).
+> ⚠️ **`page_view` peut être reçu deux fois pour une même navigation.** Les modules en tiennent compte : les balises PageView de navigation interne (Meta, TikTok) n'envoient qu'une page vue par URL.
+
+> **Note module GA4** : le module GA4 n'exploite pas cet événement — les pages vues GA4 sont mesurées nativement par la balise Google. Celle-ci se déclenche une fois par page sur le déclencheur `Qweekle - CE - Arrivee analytics accorde` : au chargement si le visiteur a déjà consenti, sinon à l'acceptation des cookies. La mesure améliorée de GA4 suit ensuite les changements de page de la Vente en ligne (SPA). `page_view` reste disponible dans le dataLayer pour les usages avancés (segmentation par `page_type`, autres plateformes).
+
+> **Note modules Meta et TikTok** : le PageView du premier affichage est envoyé par la balise de base du pixel. À partir du 2e `page_view` d'un même chargement (navigation interne), le déclencheur `Qweekle - CE - page_view SPA` envoie un PageView par `[Meta] PageView SPA` et `[TikTok] PageView SPA`.
 
 ---
 
@@ -282,6 +286,8 @@ Déclenché à l'affichage d'une liste ou d'un carrousel. Les items portent `ind
 ### `view_item` — Affichage d'une fiche produit
 
 `value` = prix du produit. L'item porte le `item_list_id/name` de la liste d'origine si le produit a été atteint depuis une liste.
+
+> ⚠️ **`view_item` n'est actuellement poussé qu'en navigation interne**, pas au chargement direct d'une fiche produit (lien partagé, annonce, rechargement). Les balises déclenchées sur `view_item` (`[GA4] Evenements Ecommerce`, `[Meta] ViewContent`, `[TikTok] ViewContent`, `[Google Ads] Remarketing`) ne partent donc pas dans ce cas. Un correctif côté plateforme est en cours (ticket UFV).
 
 ```javascript
 {
@@ -429,6 +435,8 @@ L'événement le plus important. Le paiement s'effectue sur un domaine dédié *
 
 Les trois paramètres monétaires complémentaires sont à la **racine** du push (paramètres custom GA4, hors `ecommerce`) — voir [section 6](#6-règles-monétaires--value-remises-bons-cadeaux-acomptes).
 
+> ⚠️ **Le `purchase` est émis à chaque chargement de la page de confirmation**, quel que soit le chemin : retour du paiement, rechargement, retour arrière, ou réouverture d'un lien de paiement (`payments.qweekle.app/pay/…` ou `/pending`) qui redirige vers la confirmation. Un même `transaction_id` peut donc être poussé plusieurs fois. Un correctif côté plateforme est prévu pour n'émettre le `purchase` qu'une fois par commande. En attendant, les modules GTM bloquent les renvois depuis un même navigateur (voir [section 10](#10-notes-dimplémentation)).
+
 ---
 
 ## 9. Événements utilisateur
@@ -480,13 +488,15 @@ Les trois paramètres monétaires complémentaires sont à la **racine** du push
 
 ## 10. Notes d'implémentation
 
-**Site de paiement** : le tunnel redirige vers le domaine de paiement `payments.qweekle.app`, qui **ne charge pas GTM**. Aucun événement n'est émis pendant le paiement ; la conversion remonte via le `purchase` au retour sur la page de confirmation du site de vente. Le Conversion Linker Google Ads doit inclure le domaine de paiement dans ses domaines cross-domain pour préserver l'attribution (voir README, section 4.2).
+**Site de paiement** : le tunnel redirige vers le domaine de paiement `payments.qweekle.app`, qui **ne charge pas GTM**. Aucun événement n'est émis pendant le paiement ; la conversion remonte via le `purchase` au retour sur la page de confirmation du site de vente. Ce domaine doit être déclaré dans GA4, parmi les **référents indésirables** du flux de données : sinon GA4 ouvre une nouvelle session au retour du paiement et attribue chaque `purchase` à `payments.qweekle.app / referral` (voir README, section 3.2). Il n'a en revanche pas à être déclaré pour Google Ads : le clic publicitaire est mémorisé sur la boutique et s'y trouve toujours au retour du paiement (voir README, section 4.2).
 
-**Déduplication** : chaque `purchase` contient un `transaction_id` unique. Ce champ sert d'`order_id`/`event_id` pour la déduplication entre le Pixel Meta navigateur et l'API Conversions Meta côté serveur, et pour la déduplication des conversions Google Ads. Ne jamais réutiliser un même `transaction_id`.
+**Déduplication** : chaque `purchase` contient un `transaction_id` unique. Ce champ sert d'`order_id`/`event_id` pour la déduplication entre le Pixel Meta navigateur et l'API Conversions Meta côté serveur, entre le pixel TikTok et l'API Événements TikTok, et pour la déduplication des conversions Google Ads. Ne jamais réutiliser un même `transaction_id`.
+
+Cette déduplication par les plateformes a ses limites : GA4 ne déduplique un `transaction_id` que pour un **même utilisateur**. Google Ads (`order_id`) et Meta (`event_id`) s'appuient aussi sur cet identifiant. Comme le `purchase` peut être poussé plusieurs fois (voir [`purchase`](#purchase--confirmation-de-commande)), les modules GTM ajoutent un garde : la balise `[Qweekle] Memorisation purchase` mémorise les `transaction_id` déjà mesurés dans le localStorage, et les déclencheurs d'exception `Qweekle - CE - purchase analytics deja envoye` (GA4) et `Qweekle - CE - purchase publicite deja envoye` (Google Ads, Meta, TikTok) bloquent les balises d'achat lors d'un renvoi. La mémorisation est tenue par famille de consentement : un achat mesuré par GA4 seul reste à envoyer aux plateformes publicitaires si le visiteur accepte ensuite la publicité. Ce garde ne fonctionne que dans **un même navigateur** : une réouverture depuis un autre appareil ou navigateur reste comptée. Voir la section Dépannage du [README](README.md#8-dépannage).
 
 **Valeurs monétaires** : toutes les valeurs sont en euros, en float (ex : `52.99`). Jamais en centimes.
 
-**Données utilisateur** : `email_sha256` est calculé côté serveur par Qweekle (SHA-256 de l'email en minuscules, sans espaces). Compatible avec Meta Advanced Matching et Google Enhanced Conversions.
+**Données utilisateur** : `email_sha256` est calculé côté serveur par Qweekle (SHA-256 de l'email en minuscules, sans espaces). Compatible avec Meta Advanced Matching, TikTok Advanced Matching et Google Enhanced Conversions.
 
 **Conteneur mutualisé (optionnel)** : un même conteneur GTM peut être partagé entre plusieurs établissements ; la ségrégation se fait alors par `affiliation`. Dans cette configuration, toute analyse dans GA4 doit filtrer ou segmenter sur ce champ.
 

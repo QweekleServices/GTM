@@ -47,6 +47,21 @@
                     "value": "{{Qweekle - CJS - GA4 User ID}}"
                   }
                 ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "cookie_domain"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{Page Hostname}}"
+                  }
+                ]
               }
             ]
           }
@@ -174,6 +189,9 @@
         ],
         "firingTriggerId": [
           "105"
+        ],
+        "blockingTriggerId": [
+          "119"
         ],
         "tagFiringOption": "ONCE_PER_EVENT",
         "monitoringMetadata": {
@@ -441,6 +459,48 @@
           }
         ],
         "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "triggerId": "119",
+        "name": "Qweekle - CE - purchase analytics deja envoye",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "purchase"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Qweekle - CJS - Purchase analytics deja envoye}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "parentFolderId": "500"
       }
     ],
     "variable": [
@@ -494,6 +554,46 @@
         ],
         "parentFolderId": "500",
         "formatValue": {}
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "5",
+        "name": "Qweekle - DLV - ecommerce.transaction_id",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "ecommerce.transaction_id"
+          }
+        ],
+        "parentFolderId": "500"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "304",
+        "name": "Qweekle - CJS - Purchase analytics deja envoye",
+        "type": "jsm",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "javascript",
+            "value": "function() {\n  try {\n    var id = {{Qweekle - DLV - ecommerce.transaction_id}};\n    if (!id) return false;\n    var ids = JSON.parse(window.localStorage.getItem('qweekle_purchase_ids_analytics') || '[]');\n    return ids.indexOf(String(id)) !== -1;\n  } catch (e) {\n    return false;\n  }\n}"
+          }
+        ],
+        "parentFolderId": "500"
       }
     ],
     "builtInVariable": [
