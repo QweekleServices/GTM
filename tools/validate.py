@@ -13,13 +13,11 @@ Verifie :
   3. Les balises d'arrivee (GA4, Google Ads, Meta, TikTok) se declenchent une fois
      par page sur des declencheurs conditionnes a l'etat du consentement
      (modele GTM Consent State), definis a l'identique dans chaque module
-     et documentes dans le README.
+     et documentes dans DATALAYER-REFERENCE.md.
   4. Les balises Google ont la configuration de cookies attendue.
-  5. Garde de deduplication du purchase, par famille de consentement
-     (analytics : GA4 ; publicite : Google Ads, Meta, TikTok) : variable et
-     declencheur d'exception identiques dans chaque module, balises d'achat
-     portant l'exception de leur famille, et balise de memorisation du Base
-     qui n'enregistre une famille qu'aux consentements de ses balises.
+  5. Purchase : la plateforme n'emet l'evenement qu'une fois par commande, les
+     modules ne contiennent donc plus de garde de deduplication (retiree en
+     1.4.0) et aucune balise d'achat ne porte d'exception.
   6. Google Ads : les balises de conversion et de remarketing recoivent
      l'ID de conversion sans le prefixe AW- (elles l'ajoutent elles-memes).
   7. Meta : [Meta] Initialisation _fbp est la balise de configuration de
@@ -75,21 +73,12 @@ for m in MODULES:
            f'triggers, {len(cv.get("variable", []))} variables)')
 
 print('\n== 2. Consentement gere par la CMP ==')
-MEMO_TAG = '[Qweekle] Memorisation purchase'
-_base_tags = container('qweekle-1-base.json').get('tag', [])
-_consent_tags = [t['name'] for t in _base_tags
-                 if 'consent' in t['name'].lower()
-                 or "'consent'" in json.dumps(t.get('parameter', []))
-                 or '"consent"' in json.dumps(t.get('parameter', []))]
-_other_tags = [t['name'] for t in _base_tags if t['name'] != MEMO_TAG]
-if _consent_tags:
-    fail('module Base : tag(s) de consentement a retirer, le modele GTM de la '
-         'CMP pose le consentement : ' + ', '.join(_consent_tags))
-elif _other_tags:
-    fail('module Base : seule la balise "' + MEMO_TAG + '" est attendue : '
-         + ', '.join(_other_tags))
+_base_tags = [t['name'] for t in container('qweekle-1-base.json').get('tag', [])]
+if _base_tags:
+    fail('module Base : aucune balise attendue, le modele GTM de la CMP pose le '
+         'consentement : ' + ', '.join(_base_tags))
 else:
-    ok('module Base sans tag de consentement')
+    ok('module Base sans balise')
 
 print('\n== 3. Balises d arrivee conditionnees au consentement ==')
 # Une balise "Une fois par page" bloquee par le consentement est consideree
@@ -111,7 +100,7 @@ LANDING = {
         '[TikTok] Pixel Base + PageView': 'Qweekle - CE - Arrivee publicite accordee'},
 }
 CONSENT_TEMPLATE = 'M6BW3'  # GTM Consent State (Ayudante), galerie
-readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+reference = (ROOT / 'DATALAYER-REFERENCE.md').read_text(encoding='utf-8')
 
 definitions = {}
 for m in MODULES:
@@ -167,10 +156,10 @@ for name, per_module in definitions.items():
                   if p['key'] == 'arg1'), '')
     if not all(e in regex for e in ('gtm\\.js', 'cookie_consent_update')):
         fail(f'"{name}" doit ecouter gtm.js et cookie_consent_update')
-    elif regex not in readme:
-        fail(f'README : expression de "{name}" absente ou differente du JSON ({regex})')
+    elif regex not in reference:
+        fail(f'DATALAYER-REFERENCE : expression de "{name}" absente ou differente du JSON ({regex})')
     else:
-        ok(f'"{name}" identique dans {len(per_module)} modules et le README')
+        ok(f'"{name}" identique dans {len(per_module)} modules et DATALAYER-REFERENCE')
 
 print('\n== 4. Configuration des cookies des balises Google ==')
 
@@ -201,31 +190,30 @@ if _old:
 else:
     ok('aucune balise Conversion Linker')
 
-print('\n== 5. Garde de deduplication du purchase ==')
-# Une garde par famille de consentement : un achat n'est memorise pour une
-# famille que si ses balises d'achat ont pu partir. Sinon un achat mesure par
-# GA4 seul serait bloque pour la publicite si le visiteur l'accepte ensuite.
-GUARD = {
-    'analytics': {
-        'key': 'qweekle_purchase_ids_analytics',
-        'consent': ['analytics_storage'],
-        'tags': {'qweekle-2-ga4.json': '[GA4] Evenements Ecommerce'}},
-    'publicite': {
-        'key': 'qweekle_purchase_ids_ads',
-        'consent': ['ad_storage', 'ad_user_data'],
-        'tags': {'qweekle-3-meta.json': '[Meta] Purchase',
+print('\n== 5. Purchase sans garde de deduplication ==')
+# La plateforme memorise les commandes deja envoyees et ne pousse plus le
+# purchase au rechargement de la confirmation : une seconde garde dans GTM
+# serait redondante.
+PURCHASE_TAGS = {'qweekle-2-ga4.json': '[GA4] Evenements Ecommerce',
+                 'qweekle-3-meta.json': '[Meta] Purchase',
                  'qweekle-4-ads.json': '[Google Ads] Conversion - Purchase',
-                 'qweekle-5-tiktok.json': '[TikTok] CompletePayment'}},
-}
-OLD_GUARD = {'Qweekle - CJS - Purchase deja envoye', 'Qweekle - CE - purchase deja envoye'}
-
-
-def guard_var(family):
-    return f'Qweekle - CJS - Purchase {family} deja envoye'
-
-
-def guard_trig(family):
-    return f'Qweekle - CE - purchase {family} deja envoye'
+                 'qweekle-5-tiktok.json': '[TikTok] CompletePayment'}
+for m in MODULES:
+    raw = (ROOT / m).read_text(encoding='utf-8')
+    traces = [s for s in ('deja envoye', 'Memorisation purchase', 'qweekle_purchase_ids')
+              if s in raw]
+    if traces:
+        fail(f'{m} : garde de deduplication a retirer ({traces})')
+    else:
+        ok(f'{m} : aucune trace de la garde')
+for m, name in PURCHASE_TAGS.items():
+    tag = tag_by_name(m, name)
+    if tag is None:
+        fail(f'{m} : balise {name} absente')
+    elif tag.get('blockingTriggerId'):
+        fail(f'{m} : {name} ne doit pas avoir d exception ({tag["blockingTriggerId"]})')
+    else:
+        ok(f'{m} : {name}, sans exception')
 
 
 def consent_types(tag):
@@ -235,88 +223,12 @@ def consent_types(tag):
     return sorted(e['value'] for e in cs.get('consentType', {}).get('list', []))
 
 
-guard_defs = {}
-for m in MODULES:
-    cv = container(m)
-    variables = {v['name']: v for v in cv.get('variable', [])}
-    trig = {t['name']: t for t in cv.get('trigger', [])}
-    stale = sorted(OLD_GUARD & (set(variables) | set(trig)))
-    if stale:
-        fail(f'{m} : ancienne garde commune a retirer : {stale}')
-    for family, spec in GUARD.items():
-        expected = m == 'qweekle-1-base.json' or m in spec['tags']
-        for kind, name, items in (('variable', guard_var(family), variables),
-                                  ('trigger', guard_trig(family), trig)):
-            if name in items:
-                guard_defs.setdefault(name, {})[m] = json.dumps(items[name], sort_keys=True)
-            elif expected:
-                fail(f'{m} : {kind} "{name}" absent')
-        if guard_var(family) in variables:
-            code = (param(variables[guard_var(family)], 'javascript') or {}).get('value', '')
-            missing = [r for r in re.findall(r'\{\{([^}]+)\}\}', code) if r not in variables]
-            if missing:
-                fail(f'{m} : variable(s) appelee(s) par "{guard_var(family)}" absente(s) : {missing}')
-            if f"'{spec['key']}'" not in code:
-                fail(f'{m} : "{guard_var(family)}" doit lire la cle {spec["key"]}')
-        if m in spec['tags']:
-            tag_name = spec['tags'][m]
-            tag = next((t for t in cv.get('tag', []) if t['name'] == tag_name), None)
-            if tag is None or guard_trig(family) not in trig:
-                fail(f'{m} : {tag_name} ou "{guard_trig(family)}" introuvable')
-            elif tag.get('blockingTriggerId') != [trig[guard_trig(family)]['triggerId']]:
-                fail(f'{m} : {tag_name} doit avoir l exception "{guard_trig(family)}"')
-            elif consent_types(tag) != sorted(spec['consent']):
-                fail(f'{m} : {tag_name} doit requerir {spec["consent"]}, comme la memorisation '
-                     f'de la famille {family} ({consent_types(tag)})')
-            else:
-                ok(f'{m} : {tag_name}, exception "{guard_trig(family)}"')
-
-for name, per_module in guard_defs.items():
-    if len(set(per_module.values())) > 1:
-        fail(f'"{name}" defini differemment selon les modules : {sorted(per_module)}')
-    else:
-        ok(f'"{name}" identique dans {len(per_module)} modules')
-
-base = container('qweekle-1-base.json')
-btrig = {t['name']: t for t in base.get('trigger', [])}
-memo = next((t for t in base.get('tag', []) if t['name'] == MEMO_TAG), None)
-memo_html = (param(memo, 'html') or {}).get('value', '') if memo else ''
-# Chaque famille doit etre memorisee sous sa cle, a la condition de consentement
-# de ses balises d'achat (toutes sur la meme ligne du script).
-_memo_lines = {family: next((l for l in memo_html.splitlines()
-                             if f"remember('{spec['key']}')" in l), '')
-               for family, spec in GUARD.items()}
-_memo_bad = [family for family, spec in GUARD.items()
-             if sorted(re.findall(r'\{\{Qweekle - CONSENT - ([a-z_]+)\}\} === true',
-                                  _memo_lines[family])) != sorted(spec['consent'])]
-if memo is None:
-    fail(f'module Base : balise "{MEMO_TAG}" absente')
-elif memo.get('priority', {}).get('value') != '-100':
-    fail(f'module Base : "{MEMO_TAG}" doit avoir la priorite -100')
-elif memo.get('firingTriggerId') != [btrig.get('Qweekle - CE - purchase', {}).get('triggerId')]:
-    fail(f'module Base : "{MEMO_TAG}" doit se declencher sur "Qweekle - CE - purchase"')
-elif memo.get('blockingTriggerId'):
-    fail(f'module Base : "{MEMO_TAG}" ne doit pas avoir d exception (une famille deja '
-         'memorisee ne doit pas empecher de memoriser l autre)')
-elif _memo_bad:
-    fail(f'module Base : "{MEMO_TAG}" doit memoriser chaque famille aux memes consentements '
-         f'que ses balises d achat : {_memo_bad}')
-else:
-    ok(f'module Base : "{MEMO_TAG}", priorite -100, purchase, une cle par famille de consentement')
-
 ids = {}
 for m in MODULES:
     cv = container(m)
     for kind, key in (('tag', 'tagId'), ('trigger', 'triggerId'), ('variable', 'variableId')):
         for e in cv.get(kind, []):
             ids.setdefault((kind, e[key]), set()).add(e['name'])
-GUARD_NAMES = {MEMO_TAG} | {f(family) for family in GUARD for f in (guard_var, guard_trig)}
-clash = {k: v for k, v in ids.items()
-         if len(v) > 1 and any(n in GUARD_NAMES for n in v)}
-if clash:
-    fail(f'IDs en conflit avec les elements de la garde : {clash}')
-else:
-    ok('IDs des elements de la garde sans conflit entre modules')
 
 print('\n== 6. Google Ads : ID de conversion sans prefixe ==')
 ADS_CONST = '{{Qweekle - CONST - [A CONFIGURER] Google Ads Conversion ID}}'
